@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mahsul - Çiftçi ve Alıcı Buluşma Platformu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        .gradient-bg { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
+        .card-hover { transition: all 0.3s ease; }
+        .card-hover:hover { transform: translateY(-5px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
+        .message-bubble { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .notification { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .loading { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg p-6 text-center">
+            <i class="fas fa-spinner loading text-green-600 text-2xl mb-3"></i>
+            <div class="text-gray-700">Yükleniyor...</div>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="gradient-bg shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex items-center">
+                    <i class="fas fa-seedling text-white text-2xl mr-3"></i>
+                    <span class="text-white text-xl font-bold">Mahsul</span>
+                </div>
+                <div class="hidden md:flex items-center space-x-6">
+                    <a href="#" onclick="showPage('home')" class="text-white hover:text-green-200 transition-colors">Ana Sayfa</a>
+                    <a href="#" onclick="showPage('products')" class="text-white hover:text-green-200 transition-colors">Mahsuller</a>
+                    <div id="loggedInMenu" class="hidden flex items-center space-x-6">
+                        <a href="#" onclick="showPage('messages')" class="text-white hover:text-green-200 transition-colors">Mesajlar</a>
+                        <a href="#" onclick="showPage('profile')" class="text-white hover:text-green-200 transition-colors">Profil</a>
+                        <button onclick="logout()" class="bg-white text-green-600 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors">Çıkış</button>
+                    </div>
+                    <div id="loggedOutMenu" class="flex items-center space-x-4">
+                        <button onclick="showAuthModal('login')" class="text-white hover:text-green-200 transition-colors">Giriş Yap</button>
+                        <button onclick="showAuthModal('register')" class="bg-white text-green-600 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors">Kayıt Ol</button>
+                    </div>
+                </div>
+                <div class="md:hidden">
+                    <button onclick="toggleMobileMenu()" class="text-white">
+                        <i class="fas fa-bars text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <!-- Mobile Menu -->
+        <div id="mobileMenu" class="hidden md:hidden bg-green-700 px-4 py-2">
+            <a href="#" onclick="showPage('home')" class="block text-white py-2">Ana Sayfa</a>
+            <a href="#" onclick="showPage('products')" class="block text-white py-2">Mahsuller</a>
+            <div id="mobileLoggedInMenu" class="hidden">
+                <a href="#" onclick="showPage('messages')" class="block text-white py-2">Mesajlar</a>
+                <a href="#" onclick="showPage('profile')" class="block text-white py-2">Profil</a>
+                <button onclick="logout()" class="block text-white py-2 text-left">Çıkış</button>
+            </div>
+            <div id="mobileLoggedOutMenu">
+                <button onclick="showAuthModal('login')" class="block text-white py-2 text-left">Giriş Yap</button>
+                <button onclick="showAuthModal('register')" class="block text-white py-2 text-left">Kayıt Ol</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Auth Modal -->
+    <div id="authModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full max-h-screen overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <div class="text-center flex-1">
+                    <i class="fas fa-seedling text-green-600 text-3xl mb-2"></i>
+                    <h1 class="text-2xl font-bold text-gray-800">Mahsul</h1>
+                </div>
+                <button onclick="closeAuthModal()" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Login Form -->
+            <div id="loginForm">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6 text-center">Giriş Yap</h2>
+                <form onsubmit="login(event)">
+                    <div class="mb-4">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">E-posta</label>
+                        <input type="email" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div class="mb-6">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Şifre</label>
+                        <input type="password" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <button type="submit" class="w-full gradient-bg text-white py-3 rounded-lg hover:opacity-90 transition-opacity font-medium">
+                        <span class="login-text">Giriş Yap</span>
+                        <i class="fas fa-spinner loading hidden ml-2"></i>
+                    </button>
+                </form>
+                <p class="text-center mt-4 text-gray-600">
+                    Hesabınız yok mu? 
+                    <button onclick="showRegister()" class="text-green-600 hover:text-green-700 font-medium">Kayıt Ol</button>
+                </p>
+            </div>
+
+            <!-- Register Form -->
+            <div id="registerForm" class="hidden">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6 text-center">Kayıt Ol</h2>
+                <form onsubmit="register(event)">
+                    <div class="mb-4">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Ad Soyad</label>
+                        <input type="text" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">E-posta</label>
+                        <input type="email" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Telefon</label>
+                        <input type="tel" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Kullanıcı Tipi</label>
+                        <select required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                            <option value="">Seçiniz</option>
+                            <option value="farmer">Çiftçi</option>
+                            <option value="buyer">Alıcı</option>
+                        </select>
+                    </div>
+                    <div class="mb-6">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Şifre</label>
+                        <input type="password" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <button type="submit" class="w-full gradient-bg text-white py-3 rounded-lg hover:opacity-90 transition-opacity font-medium">
+                        <span class="register-text">Kayıt Ol</span>
+                        <i class="fas fa-spinner loading hidden ml-2"></i>
+                    </button>
+                </form>
+                <p class="text-center mt-4 text-gray-600">
+                    Zaten hesabınız var mı? 
+                    <button onclick="showLogin()" class="text-green-600 hover:text-green-700 font-medium">Giriş Yap</button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainApp" class="hidden">
+        <!-- Home Page -->
+        <div id="homePage" class="page">
+            <!-- Hero Section -->
+            <div class="gradient-bg text-white py-16">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                    <h1 class="text-4xl md:text-6xl font-bold mb-6">Tarımda Yeni Dönem</h1>
+                    <p class="text-xl md:text-2xl mb-8 opacity-90">Çiftçiler ve alıcılar artık doğrudan buluşuyor</p>
+                    <button onclick="showPage('products')" class="bg-white text-green-600 px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition-colors">
+                        Mahsulleri Keşfet
+                    </button>
+                </div>
+            </div>
+
+            <!-- Stats Section -->
+            <div class="py-16 bg-white">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 text-center">
+                        <div class="p-6">
+                            <div id="farmerCount" class="text-4xl font-bold text-green-600 mb-2">0</div>
+                            <div class="text-gray-600">Aktif Çiftçi</div>
+                        </div>
+                        <div class="p-6">
+                            <div id="buyerCount" class="text-4xl font-bold text-green-600 mb-2">0</div>
+                            <div class="text-gray-600">Kayıtlı Alıcı</div>
+                        </div>
+                        <div class="p-6">
+                            <div id="productCount" class="text-4xl font-bold text-green-600 mb-2">0</div>
+                            <div class="text-gray-600">Aktif İlan</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- News Section -->
+            <div class="py-16 bg-gray-50">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <h2 class="text-3xl font-bold text-gray-800 mb-12 text-center">Tarım Haberleri</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                        <article class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                            <div class="h-48 bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center">
+                                <i class="fas fa-wheat-awn text-white text-4xl"></i>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-semibold mb-3">Buğday Fiyatlarında Yükseliş</h3>
+                                <p class="text-gray-600 mb-4">Bu yıl buğday fiyatlarında %15 artış bekleniyor. Çiftçiler için umut verici gelişmeler...</p>
+                                <div class="text-sm text-gray-500">2 saat önce</div>
+                            </div>
+                        </article>
+                        <article class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                            <div class="h-48 bg-gradient-to-r from-orange-400 to-orange-600 flex items-center justify-center">
+                                <i class="fas fa-apple-alt text-white text-4xl"></i>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-semibold mb-3">Organik Tarım Teşvikleri</h3>
+                                <p class="text-gray-600 mb-4">Hükümet organik tarım yapan çiftçilere yeni destek paketleri açıkladı...</p>
+                                <div class="text-sm text-gray-500">5 saat önce</div>
+                            </div>
+                        </article>
+                        <article class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+                            <div class="h-48 bg-gradient-to-r from-blue-400 to-blue-600 flex items-center justify-center">
+                                <i class="fas fa-cloud-rain text-white text-4xl"></i>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-semibold mb-3">Hava Durumu Uyarısı</h3>
+                                <p class="text-gray-600 mb-4">Önümüzdeki hafta beklenen yağışlar tarım faaliyetlerini etkileyebilir...</p>
+                                <div class="text-sm text-gray-500">1 gün önce</div>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Products Page -->
+        <div id="productsPage" class="page hidden">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <div class="flex justify-between items-center mb-8">
+                    <h1 class="text-3xl font-bold text-gray-800">Mahsul İlanları</h1>
+                    <button onclick="showAddProduct()" class="gradient-bg text-white px-6 py-3 rounded-lg hover:opacity-90 transition-opacity">
+                        <i class="fas fa-plus mr-2"></i>İlan Ver
+                    </button>
+                </div>
+
+                <!-- Filters -->
+                <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                        <select id="categoryFilter" class="px-4 py-2 border border-gray-300 rounded-lg">
+                            <option value="">Tüm Kategoriler</option>
+                            <option value="Tahıllar">Tahıllar</option>
+                            <option value="Sebzeler">Sebzeler</option>
+                            <option value="Meyveler">Meyveler</option>
+                            <option value="Baklagiller">Baklagiller</option>
+                        </select>
+                        <select id="cityFilter" class="px-4 py-2 border border-gray-300 rounded-lg">
+                            <option value="">Tüm Şehirler</option>
+                            <option value="İstanbul">İstanbul</option>
+                            <option value="Ankara">Ankara</option>
+                            <option value="İzmir">İzmir</option>
+                            <option value="Konya">Konya</option>
+                            <option value="Antalya">Antalya</option>
+                            <option value="Bursa">Bursa</option>
+                        </select>
+                        <input type="number" id="minPriceFilter" placeholder="Min fiyat (₺)" class="px-4 py-2 border border-gray-300 rounded-lg">
+                        <input type="number" id="maxPriceFilter" placeholder="Max fiyat (₺)" class="px-4 py-2 border border-gray-300 rounded-lg">
+                        <button onclick="applyFilters()" class="gradient-bg text-white px-6 py-2 rounded-lg hover:opacity-90 transition-opacity">
+                            <i class="fas fa-search mr-2"></i>Filtrele
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Product List -->
+                <div id="productsGrid" class="space-y-2">
+                    <div class="text-center py-8">
+                        <i class="fas fa-spinner loading text-green-600 text-2xl mb-3"></i>
+                        <div class="text-gray-600">İlanlar yükleniyor...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Messages Page -->
+        <div id="messagesPage" class="page hidden">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <h1 class="text-3xl font-bold text-gray-800 mb-8">Mesajlar</h1>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <!-- Conversations List -->
+                    <div class="lg:col-span-1">
+                        <div class="bg-white rounded-xl shadow-lg">
+                            <div class="p-6 border-b border-gray-200">
+                                <h2 class="text-xl font-semibold">Konuşmalar</h2>
+                            </div>
+                            <div id="conversationsList" class="divide-y divide-gray-200">
+                                <div class="p-4 text-center text-gray-500">
+                                    <i class="fas fa-spinner loading text-green-600 text-xl mb-2"></i>
+                                    <div>Konuşmalar yükleniyor...</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat Area -->
+                    <div class="lg:col-span-2">
+                        <div id="chatArea" class="bg-white rounded-xl shadow-lg h-96 flex flex-col">
+                            <div class="p-6 border-b border-gray-200">
+                                <div class="flex items-center">
+                                    <div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                        <i class="fas fa-user"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-semibold" id="chatUserName">Bir konuşma seçin</div>
+                                        <div class="text-sm text-gray-600">Mesajlaşmaya başlayın</div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div id="chatMessages" class="flex-1 p-6 overflow-y-auto flex items-center justify-center text-gray-500">
+                                Mesajlaşmak için bir konuşma seçin
+                            </div>
+                            
+                            <div class="p-6 border-t border-gray-200">
+                                <div class="flex space-x-3">
+                                    <input type="text" id="messageInput" placeholder="Mesajınızı yazın..." class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" disabled>
+                                    <button onclick="sendMessage()" disabled class="gradient-bg text-white px-6 py-2 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50">
+                                        <i class="fas fa-paper-plane"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Profile Page -->
+        <div id="profilePage" class="page hidden">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <h1 class="text-3xl font-bold text-gray-800 mb-8">Profil Ayarları</h1>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <!-- Profile Info -->
+                    <div class="lg:col-span-1">
+                        <div class="bg-white rounded-xl shadow-lg p-6 text-center">
+                            <div id="profileAvatar" class="w-24 h-24 bg-green-600 rounded-full flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4">
+                                <i class="fas fa-user"></i>
+                            </div>
+                            <h2 id="profileDisplayName" class="text-xl font-semibold mb-2">-</h2>
+                            <p id="profileUserType" class="text-gray-600 mb-4">-</p>
+                            <div class="space-y-2 text-sm text-gray-600">
+                                <div><i class="fas fa-envelope mr-2"></i><span id="profileDisplayEmail">-</span></div>
+                                <div><i class="fas fa-phone mr-2"></i><span id="profileDisplayPhone">-</span></div>
+                                <div><i class="fas fa-map-marker-alt mr-2"></i><span id="profileDisplayCity">-</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Profile Form -->
+                    <div class="lg:col-span-2">
+                        <div class="bg-white rounded-xl shadow-lg p-6">
+                            <h3 class="text-xl font-semibold mb-6">Profil Bilgileri</h3>
+                            <form onsubmit="updateProfile(event)">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div>
+                                        <label class="block text-gray-700 text-sm font-medium mb-2">Ad Soyad</label>
+                                        <input id="profileFormName" type="text" name="name" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                                    </div>
+                                    <div>
+                                        <label class="block text-gray-700 text-sm font-medium mb-2">E-posta</label>
+                                        <input id="profileFormEmail" type="email" name="email" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" readonly>
+                                    </div>
+                                    <div>
+                                        <label class="block text-gray-700 text-sm font-medium mb-2">Telefon</label>
+                                        <input id="profileFormPhone" type="tel" name="phone" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                                    </div>
+                                    <div>
+                                        <label class="block text-gray-700 text-sm font-medium mb-2">Şehir</label>
+                                        <select id="profileFormCity" name="city" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                                            <option value="İstanbul">İstanbul</option>
+                                            <option value="Ankara">Ankara</option>
+                                            <option value="İzmir">İzmir</option>
+                                            <option value="Konya">Konya</option>
+                                            <option value="Antalya">Antalya</option>
+                                            <option value="Bursa">Bursa</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-gray-700 text-sm font-medium mb-2">Kullanıcı Tipi</label>
+                                        <select id="profileFormType" name="type" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                                            <option value="farmer">Çiftçi</option>
+                                            <option value="buyer">Alıcı</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="mt-6">
+                                    <label class="block text-gray-700 text-sm font-medium mb-2">Hakkımda</label>
+                                    <textarea id="profileFormAbout" name="about" rows="4" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" placeholder="Kendinizi tanıtın..."></textarea>
+                                </div>
+                                <div class="mt-8">
+                                    <button type="submit" class="gradient-bg text-white px-8 py-3 rounded-lg hover:opacity-90 transition-opacity font-medium">
+                                        Profili Güncelle
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Product Modal -->
+    <div id="addProductModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-2xl p-8 max-w-md w-full max-h-screen overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-semibold">Yeni İlan Ver</h2>
+                <button onclick="closeAddProduct()" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <form onsubmit="addProduct(event)">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Ürün Adı</label>
+                        <input type="text" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Kategori</label>
+                        <select required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                            <option value="">Seçiniz</option>
+                            <option>Tahıllar</option>
+                            <option>Sebzeler</option>
+                            <option>Meyveler</option>
+                            <option>Baklagiller</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Miktar (ton)</label>
+                        <input type="number" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Fiyat (₺/ton)</label>
+                        <input type="number" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Açıklama</label>
+                        <textarea rows="3" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"></textarea>
+                    </div>
+                </div>
+                <div class="mt-6 flex space-x-3">
+                    <button type="button" onclick="closeAddProduct()" class="flex-1 bg-gray-300 text-gray-700 py-3 rounded-lg hover:bg-gray-400 transition-colors">
+                        İptal
+                    </button>
+                    <button type="submit" class="flex-1 gradient-bg text-white py-3 rounded-lg hover:opacity-90 transition-opacity">
+                        <span class="add-product-text">İlan Ver</span>
+                        <i class="fas fa-spinner loading hidden ml-2"></i>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Product Detail Modal -->
+    <div id="productDetailModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-4">
+        <div class="bg-white rounded-2xl p-8 max-w-2xl w-full max-h-screen overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="productDetailTitle" class="text-2xl font-semibold">İlan Detayları</h2>
+                <button onclick="closeProductDetail()" class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <div id="productDetailContent">
+                <!-- Product details will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification -->
+    <div id="notification" class="hidden fixed top-4 right-4 bg-green-600 text-white px-6 py-3 rounded-lg shadow-lg z-50 notification">
+        <div class="flex items-center">
+            <i class="fas fa-check-circle mr-2"></i>
+            <span id="notificationText">İşlem başarılı!</span>
+        </div>
+    </div>
+
+    <!-- Error Notification -->
+    <div id="errorNotification" class="hidden fixed top-4 right-4 bg-red-600 text-white px-6 py-3 rounded-lg shadow-lg z-50 notification">
+        <div class="flex items-center">
+            <i class="fas fa-exclamation-circle mr-2"></i>
+            <span id="errorNotificationText">Bir hata oluştu!</span>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Configuration - LIVE CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyBBCVoeY9cF7A31zIFWGhjwso-RdFJQEXk",
+            authDomain: "mahsul-22e41.firebaseapp.com",
+            databaseURL: "https://mahsul-22e41-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "mahsul-22e41",
+            storageBucket: "mahsul-22e41.firebasestorage.app",
+            messagingSenderId: "112546510316",
+            appId: "1:112546510316:web:1ea91a77d544221155bcc9",
+            measurementId: "G-QY883SX8R2"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        // Global state
+        let currentUser = null;
+        let currentPage = 'home';
+        let unsubscribeProducts = null;
+        let unsubscribeMessages = null;
+        let currentChatUser = null;
+        let allProducts = [];
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', function() {
+            // Show loading overlay
+            showLoadingOverlay();
+            
+            // Listen for auth state changes
+            auth.onAuthStateChanged(user => {
+                if (user) {
+                    // User is signed in
+                    loadUserProfile(user.uid);
+                } else {
+                    // User is signed out
+                    currentUser = null;
+                    updateNavigation();
+                    showMainApp();
+                    hideLoadingOverlay();
+                }
+            });
+        });
+
+        // Loading functions
+        function showLoadingOverlay() {
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            document.getElementById('mainApp').classList.add('hidden');
+        }
+
+        function hideLoadingOverlay() {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+        }
+
+        // Authentication functions
+        function showAuthModal(type) {
+            document.getElementById('authModal').classList.remove('hidden');
+            if (type === 'login') {
+                showLogin();
+            } else {
+                showRegister();
+            }
+        }
+
+        function closeAuthModal() {
+            document.getElementById('authModal').classList.add('hidden');
+        }
+
+        function showLogin() {
+            document.getElementById('loginForm').classList.remove('hidden');
+            document.getElementById('registerForm').classList.add('hidden');
+        }
+
+        function showRegister() {
+            document.getElementById('loginForm').classList.add('hidden');
+            document.getElementById('registerForm').classList.remove('hidden');
+        }
+
+        function updateNavigation() {
+            if (currentUser) {
+                // Show logged in menu
+                document.getElementById('loggedInMenu').classList.remove('hidden');
+                document.getElementById('loggedOutMenu').classList.add('hidden');
+                document.getElementById('mobileLoggedInMenu').classList.remove('hidden');
+                document.getElementById('mobileLoggedOutMenu').classList.add('hidden');
+            } else {
+                // Show logged out menu
+                document.getElementById('loggedInMenu').classList.add('hidden');
+                document.getElementById('loggedOutMenu').classList.remove('hidden');
+                document.getElementById('mobileLoggedInMenu').classList.add('hidden');
+                document.getElementById('mobileLoggedOutMenu').classList.remove('hidden');
+            }
+        }
+
+        async function login(event) {
+            event.preventDefault();
+            const form = event.target;
+            const email = form.querySelector('input[type="email"]').value;
+            const password = form.querySelector('input[type="password"]').value;
+            
+            // Show loading
+            const loginText = form.querySelector('.login-text');
+            const loginSpinner = form.querySelector('.loading');
+            loginText.classList.add('hidden');
+            loginSpinner.classList.remove('hidden');
+            
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                showNotification('Giriş başarılı!');
+                closeAuthModal();
+                form.reset();
+            } catch (error) {
+                console.error('Login error:', error);
+                showErrorNotification(getErrorMessage(error.code));
+            } finally {
+                // Hide loading
+                loginText.classList.remove('hidden');
+                loginSpinner.classList.add('hidden');
+            }
+        }
+
+        async function register(event) {
+            event.preventDefault();
+            const form = event.target;
+            const name = form.querySelector('input[type="text"]').value;
+            const email = form.querySelector('input[type="email"]').value;
+            const phone = form.querySelector('input[type="tel"]').value;
+            const type = form.querySelector('select').value;
+            const password = form.querySelector('input[type="password"]').value;
+            
+            // Show loading
+            const registerText = form.querySelector('.register-text');
+            const registerSpinner = form.querySelector('.loading');
+            registerText.classList.add('hidden');
+            registerSpinner.classList.remove('hidden');
+            
+            try {
+                // Create user account
+                const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                const user = userCredential.user;
+                
+                // Save user profile to Firestore
+                await db.collection('users').doc(user.uid).set({
+                    name: name,
+                    email: email,
+                    phone: phone,
+                    type: type,
+                    city: 'İstanbul',
+                    about: '',
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                
+                showNotification(`Kayıt başarılı! Hoş geldiniz ${name}!`);
+                closeAuthModal();
+                form.reset();
+            } catch (error) {
+                console.error('Registration error:', error);
+                showErrorNotification(getErrorMessage(error.code));
+            } finally {
+                // Hide loading
+                registerText.classList.remove('hidden');
+                registerSpinner.classList.add('hidden');
+            }
+        }
+
+        async function logout() {
+            try {
+                await auth.signOut();
+                showNotification('Çıkış yapıldı.');
+                showPage('home');
+            } catch (error) {
+                console.error('Logout error:', error);
+                showErrorNotification('Çıkış yapılırken bir hata oluştu.');
+            }
+        }
+
+        async function loadUserProfile(uid) {
+            try {
+                const doc = await db.collection('users').doc(uid).get();
+                if (doc.exists) {
+                    currentUser = { uid: uid, ...doc.data() };
+                    updateNavigation();
+                    showMainApp();
+                    loadStats();
+                } else {
+                    console.error('User profile not found');
+                    await auth.signOut();
+                }
+            } catch (error) {
+                console.error('Error loading user profile:', error);
+                showErrorNotification('Profil yüklenirken hata oluştu.');
+            } finally {
+                hideLoadingOverlay();
+            }
+        }
+
+        // Page navigation
+        function showMainApp() {
+            showPage('home');
+        }
+
+        function showPage(pageName) {
+            // Check if user needs to be logged in for this page
+            if ((pageName === 'messages' || pageName === 'profile') && !currentUser) {
+                showNotification('Bu sayfaya erişmek için giriş yapmalısınız.');
+                showAuthModal('login');
+                return;
+            }
+            
+            // Hide all pages
+            document.querySelectorAll('.page').forEach(page => {
+                page.classList.add('hidden');
+            });
+            
+            // Show selected page
+            document.getElementById(pageName + 'Page').classList.remove('hidden');
+            currentPage = pageName;
+            
+            // Load page-specific data
+            if (pageName === 'profile') {
+                updateProfileDisplay();
+            } else if (pageName === 'messages') {
+                loadConversations();
+            } else if (pageName === 'products') {
+                loadProducts();
+            } else if (pageName === 'home') {
+                loadStats();
+            }
+        }
+
+        // Mobile menu
+        function toggleMobileMenu() {
+            const menu = document.getElementById('mobileMenu');
+            menu.classList.toggle('hidden');
+        }
+
+        // Stats loading
+        async function loadStats() {
+            try {
+                // Load user counts
+                const usersSnapshot = await db.collection('users').get();
+                let farmerCount = 0;
+                let buyerCount = 0;
+                
+                usersSnapshot.forEach(doc => {
+                    const userData = doc.data();
+                    if (userData.type === 'farmer') {
+                        farmerCount++;
+                    } else if (userData.type === 'buyer') {
+                        buyerCount++;
+                    }
+                });
+                
+                // Load product count
+                const productsSnapshot = await db.collection('products').where('status', '==', 'active').get();
+                const productCount = productsSnapshot.size;
+                
+                // Update display
+                document.getElementById('farmerCount').textContent = farmerCount;
+                document.getElementById('buyerCount').textContent = buyerCount;
+                document.getElementById('productCount').textContent = productCount;
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+
+        // Product functions
+        function showAddProduct() {
+            // Check if user is logged in
+            if (!currentUser) {
+                showNotification('İlan vermek için giriş yapmalısınız.');
+                showAuthModal('login');
+                return;
+            }
+            
+            // Check if user is a farmer
+            if (currentUser.type !== 'farmer') {
+                showNotification('Sadece çiftçiler ilan verebilir.');
+                return;
+            }
+            
+            document.getElementById('addProductModal').classList.remove('hidden');
+        }
+
+        function closeAddProduct() {
+            document.getElementById('addProductModal').classList.add('hidden');
+        }
+
+        async function addProduct(event) {
+            event.preventDefault();
+            const form = event.target;
+            
+            // Show loading
+            const addProductText = form.querySelector('.add-product-text');
+            const addProductSpinner = form.querySelector('.loading');
+            addProductText.classList.add('hidden');
+            addProductSpinner.classList.remove('hidden');
+            
+            try {
+                const productData = {
+                    name: form.querySelector('input[type="text"]').value,
+                    category: form.querySelector('select').value,
+                    quantity: parseInt(form.querySelector('input[type="number"]').value),
+                    price: parseInt(form.querySelectorAll('input[type="number"]')[1].value),
+                    description: form.querySelector('textarea').value,
+                    sellerId: currentUser.uid,
+                    sellerName: currentUser.name,
+                    sellerEmail: currentUser.email,
+                    sellerPhone: currentUser.phone,
+                    city: currentUser.city || 'İstanbul',
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    status: 'active'
+                };
+                
+                await db.collection('products').add(productData);
+                
+                showNotification('İlan başarıyla eklendi!');
+                closeAddProduct();
+                form.reset();
+                
+                // Refresh products page if currently viewing
+                if (currentPage === 'products') {
+                    loadProducts();
+                }
+                
+                // Update stats
+                loadStats();
+            } catch (error) {
+                console.error('Error adding product:', error);
+                showErrorNotification('İlan eklenirken hata oluştu.');
+            } finally {
+                // Hide loading
+                addProductText.classList.remove('hidden');
+                addProductSpinner.classList.add('hidden');
+            }
+        }
+
+        function loadProducts() {
+            const grid = document.getElementById('productsGrid');
+            
+            // Unsubscribe from previous listener
+            if (unsubscribeProducts) {
+                unsubscribeProducts();
+            }
+            
+            // Listen for real-time updates
+            unsubscribeProducts = db.collection('products')
+                .where('status', '==', 'active')
+                .orderBy('createdAt', 'desc')
+                .onSnapshot(snapshot => {
+                    allProducts = [];
+                    snapshot.forEach(doc => {
+                        allProducts.push({ id: doc.id, ...doc.data() });
+                    });
+                    displayProducts(allProducts);
+                }, error => {
+                    console.error('Error loading products:', error);
+                    grid.innerHTML = '<div class="col-span-full text-center py-12 text-red-500">İlanlar yüklenirken hata oluştu.</div>';
+                });
+        }
+
+        function displayProducts(products) {
+            const grid = document.getElementById('productsGrid');
+            grid.innerHTML = '';
+            
+            if (products.length === 0) {
+                grid.innerHTML = '<div class="col-span-full text-center py-12 text-gray-500">Henüz ilan bulunmuyor.</div>';
+                return;
+            }
+            
+            products.forEach(product => {
+                const productCard = createProductCard(product);
+                grid.appendChild(productCard);
+            });
+        }
+
+        function createProductCard(product) {
+            const card = document.createElement('div');
+            card.className = 'bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md cursor-pointer transition-all duration-200 mb-3';
+            card.onclick = () => showProductDetail(product);
+            
+            const categoryIcons = {
+                'Tahıllar': 'fas fa-wheat-awn',
+                'Meyveler': 'fas fa-apple-alt',
+                'Sebzeler': 'fas fa-carrot',
+                'Baklagiller': 'fas fa-seedling'
+            };
+            
+            const categoryColors = {
+                'Tahıllar': 'text-yellow-600 bg-yellow-100',
+                'Meyveler': 'text-red-600 bg-red-100',
+                'Sebzeler': 'text-green-600 bg-green-100',
+                'Baklagiller': 'text-purple-600 bg-purple-100'
+            };
+            
+            const icon = categoryIcons[product.category] || 'fas fa-seedling';
+            const colorClass = categoryColors[product.category] || 'text-gray-600 bg-gray-100';
+            
+            card.innerHTML = `
+                <div class="p-4">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-4 flex-1">
+                            <div class="w-12 h-12 ${colorClass} rounded-lg flex items-center justify-center">
+                                <i class="${icon} text-lg"></i>
+                            </div>
+                            <div class="flex-1">
+                                <div class="flex items-center space-x-2 mb-1">
+                                    <h3 class="text-lg font-semibold text-gray-800">${product.name}</h3>
+                                    <span class="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs font-medium">Aktif</span>
+                                </div>
+                                <div class="flex items-center space-x-4 text-sm text-gray-600">
+                                    <span><i class="fas fa-weight-hanging mr-1"></i>${product.quantity} ton</span>
+                                    <span><i class="fas fa-map-marker-alt mr-1"></i>${product.city}</span>
+                                    <span><i class="fas fa-user mr-1"></i>${product.sellerName}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-4">
+                            <div class="text-right">
+                                <div class="text-xl font-bold text-green-600">₺${product.price.toLocaleString()}</div>
+                                <div class="text-xs text-gray-500">ton başına</div>
+                            </div>
+                            <button onclick="event.stopPropagation(); contactSeller('${product.id}')" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors text-sm font-medium">
+                                İletişim
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            return card;
+        }
+
+        function showProductDetail(product) {
+            const modal = document.getElementById('productDetailModal');
+            const content = document.getElementById('productDetailContent');
+            
+            const categoryIcons = {
+                'Tahıllar': 'fas fa-wheat-awn',
+                'Meyveler': 'fas fa-apple-alt',
+                'Sebzeler': 'fas fa-carrot',
+                'Baklagiller': 'fas fa-seedling'
+            };
+            
+            const categoryColors = {
+                'Tahıllar': 'from-yellow-400 to-yellow-600',
+                'Meyveler': 'from-red-400 to-red-600',
+                'Sebzeler': 'from-green-400 to-green-600',
+                'Baklagiller': 'from-purple-400 to-purple-600'
+            };
+            
+            const icon = categoryIcons[product.category] || 'fas fa-seedling';
+            const color = categoryColors[product.category] || 'from-gray-400 to-gray-600';
+            const createdDate = product.createdAt ? new Date(product.createdAt.toDate()).toLocaleDateString('tr-TR') : 'Bilinmiyor';
+            
+            content.innerHTML = `
+                <div class="text-center mb-6">
+                    <div class="h-32 bg-gradient-to-r ${color} rounded-xl flex items-center justify-center mb-4">
+                        <i class="${icon} text-white text-4xl"></i>
+                    </div>
+                    <h3 class="text-2xl font-bold mb-2">${product.name}</h3>
+                    <span class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm">${product.category}</span>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <h4 class="font-semibold mb-2">Fiyat Bilgisi</h4>
+                        <div class="text-2xl font-bold text-green-600">₺${product.price.toLocaleString()}/ton</div>
+                    </div>
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <h4 class="font-semibold mb-2">Mevcut Miktar</h4>
+                        <div class="text-2xl font-bold text-blue-600">${product.quantity} ton</div>
+                    </div>
+                </div>
+                
+                <div class="mb-6">
+                    <h4 class="font-semibold mb-2">Açıklama</h4>
+                    <p class="text-gray-600">${product.description || 'Açıklama bulunmuyor.'}</p>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div>
+                        <h4 class="font-semibold mb-2">Satıcı Bilgileri</h4>
+                        <div class="flex items-center mb-2">
+                            <i class="fas fa-user text-gray-400 mr-2"></i>
+                            <span>${product.sellerName}</span>
+                        </div>
+                        <div class="flex items-center mb-2">
+                            <i class="fas fa-map-marker-alt text-gray-400 mr-2"></i>
+                            <span>${product.city}</span>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-phone text-gray-400 mr-2"></i>
+                            <span>${product.sellerPhone || 'Belirtilmemiş'}</span>
+                        </div>
+                    </div>
+                    <div>
+                        <h4 class="font-semibold mb-2">İlan Bilgileri</h4>
+                        <div class="flex items-center mb-2">
+                            <i class="fas fa-calendar text-gray-400 mr-2"></i>
+                            <span>Yayın Tarihi: ${createdDate}</span>
+                        </div>
+                        <div class="flex items-center">
+                            <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                            <span>Durum: Aktif</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex space-x-4">
+                    <button onclick="contactSeller('${product.id}')" class="flex-1 gradient-bg text-white py-3 rounded-lg hover:opacity-90 transition-opacity">
+                        <i class="fas fa-envelope mr-2"></i>Satıcıyla İletişime Geç
+                    </button>
+                    <button onclick="closeProductDetail()" class="px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                        Kapat
+                    </button>
+                </div>
+            `;
+            
+            modal.classList.remove('hidden');
+        }
+
+        function closeProductDetail() {
+            document.getElementById('productDetailModal').classList.add('hidden');
+        }
+
+        function applyFilters() {
+            const category = document.getElementById('categoryFilter').value;
+            const city = document.getElementById('cityFilter').value;
+            const minPrice = document.getElementById('minPriceFilter').value;
+            const maxPrice = document.getElementById('maxPriceFilter').value;
+            
+            let filteredProducts = [...allProducts];
+            
+            // Apply filters
+            if (category) {
+                filteredProducts = filteredProducts.filter(p => p.category === category);
+            }
+            
+            if (city) {
+                filteredProducts = filteredProducts.filter(p => p.city === city);
+            }
+            
+            if (minPrice) {
+                filteredProducts = filteredProducts.filter(p => p.price >= parseInt(minPrice));
+            }
+            
+            if (maxPrice) {
+                filteredProducts = filteredProducts.filter(p => p.price <= parseInt(maxPrice));
+            }
+            
+            displayProducts(filteredProducts);
+            
+            if (filteredProducts.length === 0) {
+                showNotification('Filtrelere uygun ilan bulunamadı.');
+            }
+        }
+
+        // Message functions
+        function loadConversations() {
+            if (!currentUser) return;
+            
+            const conversationsList = document.getElementById('conversationsList');
+            conversationsList.innerHTML = '<div class="p-4 text-center text-gray-500"><i class="fas fa-spinner loading text-green-600 text-xl mb-2"></i><div>Konuşmalar yükleniyor...</div></div>';
+            
+            // Unsubscribe from previous listener
+            if (unsubscribeMessages) {
+                unsubscribeMessages();
+            }
+            
+            // Listen for conversations where current user is involved
+            unsubscribeMessages = db.collection('conversations')
+                .where('participants', 'array-contains', currentUser.uid)
+                .orderBy('lastMessageTime', 'desc')
+                .onSnapshot(snapshot => {
+                    conversationsList.innerHTML = '';
+                    
+                    if (snapshot.empty) {
+                        conversationsList.innerHTML = '<div class="p-4 text-center text-gray-500">Henüz mesajınız yok</div>';
+                        return;
+                    }
+                    
+                    snapshot.forEach(doc => {
+                        const conversation = doc.data();
+                        const otherUserId = conversation.participants.find(id => id !== currentUser.uid);
+                        
+                        // Load other user's info
+                        db.collection('users').doc(otherUserId).get().then(userDoc => {
+                            if (userDoc.exists) {
+                                const otherUser = userDoc.data();
+                                const initials = otherUser.name.split(' ').map(n => n[0]).join('').toUpperCase();
+                                
+                                const conversationDiv = document.createElement('div');
+                                conversationDiv.className = 'p-4 hover:bg-gray-50 cursor-pointer transition-colors';
+                                conversationDiv.onclick = () => openChat({ uid: otherUserId, ...otherUser }, doc.id);
+                                conversationDiv.innerHTML = `
+                                    <div class="flex items-center">
+                                        <div class="w-12 h-12 bg-green-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                            ${initials}
+                                        </div>
+                                        <div class="flex-1">
+                                            <div class="font-semibold">${otherUser.name}</div>
+                                            <div class="text-sm text-gray-600">${conversation.lastMessage ? conversation.lastMessage.substring(0, 30) + '...' : 'Mesaj yok'}</div>
+                                        </div>
+                                        <div class="text-xs text-gray-500">${conversation.lastMessageTime ? new Date(conversation.lastMessageTime.toDate()).toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'}) : ''}</div>
+                                    </div>
+                                `;
+                                conversationsList.appendChild(conversationDiv);
+                            }
+                        });
+                    });
+                }, error => {
+                    console.error('Error loading conversations:', error);
+                    conversationsList.innerHTML = '<div class="p-4 text-center text-red-500">Konuşmalar yüklenirken hata oluştu</div>';
+                });
+        }
+
+        let currentConversationId = null;
+        let unsubscribeCurrentChat = null;
+
+        function openChat(user, conversationId = null) {
+            currentChatUser = user;
+            currentConversationId = conversationId;
+            
+            document.getElementById('chatUserName').textContent = user.name;
+            
+            // Update avatar
+            const initials = user.name.split(' ').map(n => n[0]).join('').toUpperCase();
+            const avatarElement = document.querySelector('#chatArea .w-10');
+            if (avatarElement) {
+                avatarElement.innerHTML = initials;
+            }
+            
+            // Enable message input
+            const messageInput = document.getElementById('messageInput');
+            const sendButton = messageInput.nextElementSibling;
+            messageInput.disabled = false;
+            sendButton.disabled = false;
+            
+            loadChatMessages();
+            
+            // Focus on message input
+            setTimeout(() => {
+                messageInput.focus();
+            }, 100);
+        }
+
+        function loadChatMessages() {
+            if (!currentChatUser || !currentConversationId) return;
+            
+            const messagesContainer = document.getElementById('chatMessages');
+            messagesContainer.innerHTML = '<div class="text-center"><i class="fas fa-spinner loading text-green-600"></i></div>';
+            
+            // Unsubscribe from previous chat listener
+            if (unsubscribeCurrentChat) {
+                unsubscribeCurrentChat();
+            }
+            
+            // Listen for messages in this conversation
+            unsubscribeCurrentChat = db.collection('conversations')
+                .doc(currentConversationId)
+                .collection('messages')
+                .orderBy('timestamp', 'asc')
+                .onSnapshot(snapshot => {
+                    messagesContainer.innerHTML = '';
+                    
+                    snapshot.forEach(doc => {
+                        const message = doc.data();
+                        const messageDiv = document.createElement('div');
+                        const isFromMe = message.senderId === currentUser.uid;
+                        
+                        messageDiv.className = `message-bubble mb-4 ${isFromMe ? 'flex justify-end' : ''}`;
+                        messageDiv.innerHTML = `
+                            <div class="${isFromMe ? 'bg-green-600 text-white' : 'bg-gray-100'} rounded-lg p-3 max-w-xs">
+                                <div class="text-sm">${message.text}</div>
+                                <div class="text-xs ${isFromMe ? 'text-green-200' : 'text-gray-500'} mt-1">${message.timestamp ? new Date(message.timestamp.toDate()).toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'}) : ''}</div>
+                            </div>
+                        `;
+                        messagesContainer.appendChild(messageDiv);
+                    });
+                    
+                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                }, error => {
+                    console.error('Error loading messages:', error);
+                    messagesContainer.innerHTML = '<div class="text-center text-red-500">Mesajlar yüklenirken hata oluştu</div>';
+                });
+        }
+
+        async function sendMessage() {
+            if (!currentChatUser) return;
+            
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            
+            if (message) {
+                try {
+                    let conversationId = currentConversationId;
+                    
+                    // If no conversation exists, create one
+                    if (!conversationId) {
+                        const conversationRef = await db.collection('conversations').add({
+                            participants: [currentUser.uid, currentChatUser.uid],
+                            lastMessage: message,
+                            lastMessageTime: firebase.firestore.FieldValue.serverTimestamp(),
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        conversationId = conversationRef.id;
+                        currentConversationId = conversationId;
+                    }
+                    
+                    // Add message to conversation
+                    await db.collection('conversations').doc(conversationId).collection('messages').add({
+                        senderId: currentUser.uid,
+                        receiverId: currentChatUser.uid,
+                        text: message,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    
+                    // Update conversation last message
+                    await db.collection('conversations').doc(conversationId).update({
+                        lastMessage: message,
+                        lastMessageTime: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    
+                    input.value = '';
+                } catch (error) {
+                    console.error('Error sending message:', error);
+                    showErrorNotification('Mesaj gönderilirken hata oluştu.');
+                }
+            }
+        }
+
+        async function contactSeller(productId) {
+            // Check if user is logged in
+            if (!currentUser) {
+                showNotification('Satıcıyla iletişim kurmak için giriş yapmalısınız.');
+                showAuthModal('login');
+                return;
+            }
+            
+            try {
+                // Find the product
+                const product = allProducts.find(p => p.id === productId);
+                if (!product) {
+                    showErrorNotification('İlan bulunamadı.');
+                    return;
+                }
+                
+                // Check if trying to contact themselves
+                if (product.sellerId === currentUser.uid) {
+                    showNotification('Kendi ilanınızla iletişime geçemezsiniz.');
+                    return;
+                }
+                
+                // Get seller info
+                const sellerDoc = await db.collection('users').doc(product.sellerId).get();
+                if (!sellerDoc.exists) {
+                    showErrorNotification('Satıcı bilgileri bulunamadı.');
+                    return;
+                }
+                
+                const seller = { uid: product.sellerId, ...sellerDoc.data() };
+                
+                // Check if conversation already exists
+                const existingConversation = await db.collection('conversations')
+                    .where('participants', 'array-contains', currentUser.uid)
+                    .get();
+                
+                let conversationId = null;
+                existingConversation.forEach(doc => {
+                    const conversation = doc.data();
+                    if (conversation.participants.includes(seller.uid)) {
+                        conversationId = doc.id;
+                    }
+                });
+                
+                showNotification(`${seller.name} ile iletişim kuruldu!`);
+                showPage('messages');
+                
+                // Wait for page to load then open chat
+                setTimeout(() => {
+                    loadConversations();
+                    openChat(seller, conversationId);
+                }, 500);
+                
+                // Close product detail modal if open
+                closeProductDetail();
+            } catch (error) {
+                console.error('Error contacting seller:', error);
+                showErrorNotification('İletişim kurulurken hata oluştu.');
+            }
+        }
+
+        // Profile functions
+        async function updateProfile(event) {
+            event.preventDefault();
+            const form = event.target;
+            const formData = new FormData(form);
+            
+            try {
+                const updatedData = {
+                    name: formData.get('name'),
+                    phone: formData.get('phone'),
+                    city: formData.get('city'),
+                    type: formData.get('type'),
+                    about: formData.get('about')
+                };
+                
+                await db.collection('users').doc(currentUser.uid).update(updatedData);
+                
+                // Update current user object
+                Object.assign(currentUser, updatedData);
+                
+                // Update profile display
+                updateProfileDisplay();
+                showNotification('Profil başarıyla güncellendi!');
+            } catch (error) {
+                console.error('Error updating profile:', error);
+                showErrorNotification('Profil güncellenirken hata oluştu.');
+            }
+        }
+
+        function updateProfileDisplay() {
+            if (!currentUser) return;
+            
+            // Update profile display elements
+            document.getElementById('profileDisplayName').textContent = currentUser.name;
+            document.getElementById('profileDisplayEmail').textContent = currentUser.email;
+            document.getElementById('profileDisplayPhone').textContent = currentUser.phone || 'Belirtilmemiş';
+            document.getElementById('profileDisplayCity').textContent = currentUser.city || 'Belirtilmemiş';
+            document.getElementById('profileUserType').textContent = currentUser.type === 'farmer' ? 'Çiftçi' : 'Alıcı';
+            
+            // Update avatar initials
+            const initials = currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase();
+            document.getElementById('profileAvatar').textContent = initials;
+            
+            // Update form fields
+            document.getElementById('profileFormName').value = currentUser.name || '';
+            document.getElementById('profileFormEmail').value = currentUser.email || '';
+            document.getElementById('profileFormPhone').value = currentUser.phone || '';
+            document.getElementById('profileFormCity').value = currentUser.city || 'İstanbul';
+            document.getElementById('profileFormType').value = currentUser.type || 'farmer';
+            document.getElementById('profileFormAbout').value = currentUser.about || '';
+        }
+
+        // Utility functions
+        function showNotification(message) {
+            const notification = document.getElementById('notification');
+            const notificationText = document.getElementById('notificationText');
+            
+            notificationText.textContent = message;
+            notification.classList.remove('hidden');
+            
+            setTimeout(() => {
+                notification.classList.add('hidden');
+            }, 3000);
+        }
+
+        function showErrorNotification(message) {
+            const notification = document.getElementById('errorNotification');
+            const notificationText = document.getElementById('errorNotificationText');
+            
+            notificationText.textContent = message;
+            notification.classList.remove('hidden');
+            
+            setTimeout(() => {
+                notification.classList.add('hidden');
+            }, 4000);
+        }
+
+        function getErrorMessage(errorCode) {
+            const errorMessages = {
+                'auth/user-not-found': 'Bu e-posta adresi kayıtlı değil.',
+                'auth/wrong-password': 'Şifre hatalı.',
+                'auth/email-already-in-use': 'Bu e-posta adresi zaten kullanımda.',
+                'auth/weak-password': 'Şifre en az 6 karakter olmalıdır.',
+                'auth/invalid-email': 'Geçersiz e-posta adresi.',
+                'auth/too-many-requests': 'Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyin.',
+                'auth/network-request-failed': 'İnternet bağlantısı hatası.'
+            };
+            
+            return errorMessages[errorCode] || 'Bir hata oluştu. Lütfen tekrar deneyin.';
+        }
+
+        // Enter key support for message input
+        document.addEventListener('keypress', function(event) {
+            if (event.key === 'Enter' && event.target.id === 'messageInput') {
+                sendMessage();
+            }
+        });
+
+        // Cleanup listeners when page unloads
+        window.addEventListener('beforeunload', function() {
+            if (unsubscribeProducts) unsubscribeProducts();
+            if (unsubscribeMessages) unsubscribeMessages();
+            if (unsubscribeCurrentChat) unsubscribeCurrentChat();
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'979536e4c27a71ee',t:'MTc1NjkwMjE2NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
